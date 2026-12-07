@@ -1,0 +1,19 @@
+2.5G	./volco/simple/Task_1_Obj_1.stl
+861M	./home/lib/python3.13/site-packages/torch/lib/libtorch_cuda.so
+768M	./meshalign/meshalign/lib/python3.13/site-packages/open3d/libOpen3D.so.0.20
+768M	./home/lib/python3.13/site-packages/open3d/libOpen3D.so.0.20
+544M	./home/lib/python3.13/site-packages/nvidia/cudnn/lib/libcudnn_engines_precompiled.so.9
+422M	./home/lib/python3.13/site-packages/torch/lib/libtorch_cpu.so
+422M	./home/lib/python3.13/site-packages/nvidia/cublas/lib/libcublasLt.so.12
+280M	./home/lib/python3.13/site-packages/nvidia/cufft/lib/libcufft.so.11
+277M	./home/lib/python3.13/site-packages/triton/_C/libtriton.so
+269M	./home/lib/python3.13/site-packages/nvidia/cusparse/lib/libcusparse.so.12
+240M	./home/lib/python3.13/site-packages/nvidia/nccl/lib/libnccl.so.2
+230M	./home/lib/python3.13/site-packages/nvidia/cudnn/lib/libcudnn_adv.so.9
+203M	./home/lib/python3.13/site-packages/cusparselt/lib/libcusparseLt.so.0
+171M	./home/lib/python3.13/site-packages/llvmlite/binding/libllvmlite.so
+122M	./ME470/Hunyuan 2.1/save_dir/20c5158e-6077-4e40-8ce1-cd6d8b6cf1cd/white_mesh.stl
+117M	./ME470/Hunyuan 2.1/save_dir/016cb5b4-4d52-4dfb-9f61-c50b9e208894/white_mesh.stl
+115M	./home/lib/python3.13/site-packages/nvidia/cusolver/lib/libcusolver.so.11
+105M	./home/lib/python3.13/site-packages/nvidia/cublas/lib/libcublas.so.12
+104M	./home/lib/python3.13/site-packages/nvidia/cudnn/lib/libcudnn_ops.so.9

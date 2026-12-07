@@ -1,0 +1,153 @@
+#Libraries to install#
+
+pip install "trimesh>=4.0" opencv-python numpy
+pip install open3d
+conda install -c conda-forge libegl libgl -y
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
+pip install "numpy>=1.26.0"
+python -m pip install --upgrade pip
+pip install "safetensors>=0.4.5" transformers diffusers accelerate pytorch-lightning huggingface-hub ninja pybind11 trimesh
+pip install gradio rembg einops open_clip_torch scikit-image
+pip install omegaconf hydra-core pyyaml opencv-python scipy tqdm trimesh plyfile
+pip install pymeshlab xatlas libigl
+pip install pygltflib
+pip install onnxruntime-gpu
+pip uninstall -y onnxruntime-gpu onnxruntime
+pip install onnxruntime
+pip install transformers==4.46.3
+pip install --upgrade diffusers huggingface-hub
+pip install "huggingface-hub>=0.23.0,<0.26.0" "diffusers>=0.30.0"
+pip install fast-simplification
+pip install matplotlib
+
+conda install -c conda-forge libgl libglib -y
+conda install -c conda-forge libopengl -y
+
+pip install matplotlib pandas gpxpy geopy
+
+python -m venv home
+------------------------------------------------------------------------
+Start here now that venv is set
+------------------------------------------------------------------------
+### Activate Virtual Environment ###
+source home/bin/activate
+
+conda install -c conda-forge libgl libglib -y
+conda install -c conda-forge libopengl -y
+export LD_LIBRARY_PATH="$HOME/local-libs/extracted/usr/lib/x86_64-linux-gnu:$HOME/local-libs/extracted/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
+
+
+------------------------------------------------------------------------
+### Plot Possible Elevation Curves ###
+
+python scripts/plot_elevation_curves_2.py --p 0,167 50,167 0,200 50,250 \
+-z0 215.0 --markers 0 50 100 150 215 \
+--cam-aim 30 --vfov 82 --safety-margin 10 \
+--output 'elevation_curves.png'
+
+
+------------------------------------------------------------------------
+### Generate Synthetic Views ###
+
+# randomly needed one day #
+pip uninstall opencv-python opencv-contrib-python
+pip install opencv-python-headless
+
+#Currently taking calibration when horizontal and inverting for rotated camera#
+python scripts/physical_synth_generator.py \
+  --input-stl "gt_stls/Empire_100_no_spire.stl" \
+  --output-dir fixed_cam_views \
+  --partition-mm 250 \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --width 1080  --height 1920 --fov 82\
+  --camera-r 167.0  --camera-z 0  --camera-pitch 30.0 \
+  --az-start 120  --az-end 150.0  --az-step 40.0
+
+
+
+------------------------------------------------------------------------
+### Isolate and Crop Images ###
+better for synthetic images
+
+python scripts/isolate_and_crop.py fixed_cam_views --bg white -o isolated_images --pad 3.0 --log crop_log.csv
+
+
+### Isolate using HSV ###
+better for physical images
+
+python scripts/isolate_hsv.py print_images --bg white -o isolated_images --pad 3.0 --log crop_log.csv
+
+
+------------------------------------------------------------------------
+### Batch Reconstruction ###
+
+python scripts/unified_batch_pipeline_2.py -i isolated_images -o test_stls \
+--log test_stls/_unified_log.csv --reference_stl gt_stls/Empire_100_no_spire.stl \
+--steps 75 --seed 1234 --octree_resolution 400 
+
+
+#Testing new spatial tolerancing#
+
+python scripts/unified_batch_pipeline_3.py -i isolated_images -o test_stls \
+--log test_stls/_unified_log.csv --reference_stl gt_stls/Empire_100_no_spire.stl \
+--steps 75 --seed 1234 --octree_resolution 400 
+
+
+------------------------------------------------------------------------
+### Meshalign ###
+Open new terminal in meshalign folder, activate meshalign environment
+
+source meshalign/bin/activate
+
+export LD_LIBRARY_PATH="$HOME/local-libs/extracted/usr/lib/x86_64-linux-gnu:$HOME/local-libs/extracted/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
+
+python batch_align.py --ref ../gt_stls/Empire_100_no_spire.stl \
+  --test ../test_stls --out-dir ../test_results --clear-out
+
+
+
+------------------------------------------------------------------------
+### Camera Pose Matching ###
+Return to terminal at home with active home environment
+Use uncropped image and full ground truth model
+
+python scripts/3d-2d_pose_align.py \
+  --img fixed_cam_views/E_25_gray_r_167_zc_0_120.png \
+  --gt gt_stls/Empire_100_no_spire.stl \
+  --recon aligned_stls/hunyuan_recon_aligned_1.stl \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --extrinsics brio_calib/dummy_extrinsics.npz \
+  --print_z 50 \
+  --output aligned_stls/E_25_pose_matched.png
+
+python scripts/3d-2d_pose_align.py \
+  --img fixed_cam_views/E_50_gray_r_167_zc_0_120.png \
+  --gt gt_stls/Empire_100_no_spire.stl \
+  --recon aligned_stls/hunyuan_recon_aligned_2.stl \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --extrinsics brio_calib/dummy_extrinsics.npz \
+  --print_z 100 \
+  --output aligned_stls/E_50_pose_matched.png
+
+python scripts/3d-2d_pose_align.py \
+  --img fixed_cam_views/E_75_gray_r_167_zc_0_120.png \
+  --gt gt_stls/Empire_100_no_spire.stl \
+  --recon aligned_stls/hunyuan_recon_aligned_3.stl \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --extrinsics brio_calib/dummy_extrinsics.npz \
+  --print_z 150 \
+  --output aligned_stls/E_75_pose_matched.png
+
+python scripts/3d-2d_pose_align.py \
+  --img fixed_cam_views/E_100_gray_r_167_zc_0_120.png \
+  --gt gt_stls/Empire_100_no_spire.stl \
+  --recon aligned_stls/hunyuan_recon_aligned.stl \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --extrinsics brio_calib/dummy_extrinsics.npz \
+  --print_z 215 \
+  --output aligned_stls/E_100_pose_matched.png

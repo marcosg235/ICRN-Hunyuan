@@ -1,0 +1,33 @@
+###Install libraries###
+
+pip install "trimesh>=4.0" opencv-python numpy
+pip install open3d
+conda install -c conda-forge libegl libgl -y
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
+pip install -r requirements.txt
+pip install "numpy>=1.26.0"
+python -m pip install --upgrade pip
+pip install "safetensors>=0.4.5" transformers diffusers accelerate pytorch-lightning huggingface-hub ninja pybind11 trimesh
+pip install gradio rembg einops open_clip_torch scikit-image
+pip install omegaconf hydra-core pyyaml opencv-python scipy tqdm trimesh plyfile
+pip install pymeshlab xatlas libigl
+pip install pygltflib
+pip install onnxruntime-gpu
+pip uninstall -y onnxruntime-gpu onnxruntime
+pip install onnxruntime
+pip install transformers==4.46.3
+pip install --upgrade diffusers huggingface-hub
+pip install "huggingface-hub>=0.23.0,<0.26.0" "diffusers>=0.30.0"
+pip install fast-simplification
+
+conda install -c conda-forge libgl libglib -y
+conda install -c conda-forge libopengl -y
+
+Generate Reconstruction
+python generate_3d_4.py \
+  -i test_files/Empire_25_e40_a98.png \
+  -o test_files/Empire_100_Test.stl \
+  --reference_stl test_files/Empire_100.stl \
+  --steps 30 \
+  --seed 12345 \
+  -- num_chunks 100000

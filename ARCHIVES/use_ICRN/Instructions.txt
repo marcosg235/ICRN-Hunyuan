@@ -1,0 +1,18 @@
+Start by installing required libraries
+
+pip install -e .
+
+
+export LD_LIBRARY_PATH="$HOME/local-libs/extracted/usr/lib/x86_64-linux-gnu:$HOME/local-libs/extracted/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
+
+source meshalign/bin/activate
+python align_meshes.py --ref GT_STLs/Empire_100.stl --test Synth_STLs/fast.stl --out results
+
+python align_meshes.py --ref ../gt_stls/Task_1_Obj_1.stl  --test ../Layer_14.stl --out ../single_test_align
+
+
+python batch_align.py --ref GT_STLs/Empire_100_no_spire.stl --test ../synth_stls/depth --out-dir ../batch_results/depth --clear-out
+
+python batch_align.py --ref GT_STLs/Empire_100_no_spire.stl --test ../E_50_normal_stls --out-dir ../batch_results --clear-out
+
+python batch_align.py --ref GT_STLs/Empire_100_no_spire.stl --test ../test_stls --out-dir ../test_results --clear-out

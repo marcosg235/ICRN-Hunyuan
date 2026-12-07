@@ -1,0 +1,80 @@
+### Setup ###
+#Important to remove previous run files to avoid accidental mismatch
+#Check brio_calib for existing dummy extrinsics
+#Check _synth_views and _isolated images for leftover view
+#Check _recon_stls and _aligned_stls for leftover stl files
+#_aligned_results should get cleared out during process
+#Check _aligned for leftover results
+#Can run
+
+python scripts/reset_folders.py
+
+#still need to check/delete dummy extrinsics
+
+#------------------------------------------------------------------------
+### Activate Virtual Environment ###
+
+source home/bin/activate
+conda install -c conda-forge libgl libglib -y
+conda install -c conda-forge libopengl -y
+export LD_LIBRARY_PATH="$HOME/local-libs/extracted/usr/lib/x86_64-linux-gnu:$HOME/local-libs/extracted/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
+
+------------------------------------------------------------------------
+### Plot Possible Elevation Curves ###
+
+python scripts/plot_elevation_curves_2.py --p 50,180 50,200 75,200 \
+-z0 215.0 --markers 0 50 100 150 215 \
+--cam-aim 30 --vfov 52 --safety-margin 10 \
+--output 'elevation_curves.png'
+
+
+------------------------------------------------------------------------
+### Synthetic Generation ###
+# Creates multiple views of ground truth model
+# from a given camera position
+# Crops/Isolates those views
+# Creates dummy camera extrinsics for the camera setup
+
+python scripts/synth_multi_generator_2.py \
+  --input-stl gt_stls/Empire_100_no_spire.stl \
+  --layers 150 300 450 600 750 900 1075 \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --width 1080 --height 1920 --fov 82 \
+  --camera-z 50 --camera-r 200 \
+  --camera-pitch 30 --azim 120 \
+  --bg white --pad 3 --log _logs/crop_log.csv
+
+#------------------------------------------------------------------------
+### Batch Reconstruction ###
+
+python scripts/unified_batch_pipeline_modified_1.py
+
+------------------------------------------------------------------------
+### Meshalign ###
+#Open new terminal in meshalign folder, activate meshalign environment
+#alternatively, change workspace, but will require changing enviornment back
+#may have to reistall conda libraries too
+
+source meshalign/bin/activate
+
+export LD_LIBRARY_PATH="$HOME/local-libs/extracted/usr/lib/x86_64-linux-gnu:$HOME/local-libs/extracted/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
+
+python batch_align.py --ref ../gt_stls/Empire_100_no_spire.stl \
+  --test ../_recon_stls --out-dir ../_aligned_results --clear-out
+
+------------------------------------------------------------------------
+### Camera Pose Matching ###
+#Return to terminal at home with active home environment
+#Use uncropped image and full ground truth model
+
+python scripts/synth_batch_eval.py --gt-stl gt_stls/Empire_100_no_spire.stl \
+  --script-path scripts/align_and_score_synth_6.py
+
+### MAY NEED TO CHANGE K-MATRIX AND DIST-COEFFS OF FILE DEPENDING ON SETUP ###
+#PROTRAIT VS LANDSCAPE
+
+#------------------------------------------------------------------------
+### Create Box Plots for MAE and DFT ###
+
+python scripts/metrics_box_plots.py

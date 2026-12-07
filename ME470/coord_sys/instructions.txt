@@ -1,0 +1,28 @@
+#Install libraries
+pip install opencv-python numpy matplotlib pillow open3d-cpu torch torchvision
+
+#Generate checkerboard pattern as calibration board
+python generate_calib_board.py
+
+#Set up coordinate system using image from camera with calibration board in frame
+python setup_coord_sys.py --image "calibration/calibration_capture.jpg" 
+Optional: --squaresize 30.0 --cols 9 --rows 6
+
+#Check how homography worked
+python verify_homography.py --image "calibration/calibration_capture.jpg" 
+
+###IF USING DIFFERENT CAMERA THAN PRESET WEBCAM###
+#Calibrate k height value using pre-taken images at different angles using camera
+python calibrate_cam.py
+
+#Extract object from image
+
+
+
+
+#Test ability to pull object from frame
+python extract_object_4.py --ref test_images/empty_bed.jpg --target test_images/dark1.jpg --output extracts/object.png --scale 8
+
+#Get dimensions of features in contact with printer bed
+python measure_features_12.py --image "extracts/object.png" --matrix "calibration/homography_matrix.npy" --output "extracts/labeled_object.png"
+

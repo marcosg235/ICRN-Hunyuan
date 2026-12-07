@@ -1,0 +1,13 @@
+
+# Python virtual environments (recreate via requirements_*.txt)
+home/
+meshalign/meshalign/
+
+# Large STL / generated output meshes (>100 MB)
+volco/simple/Task_1_Obj_1.stl
+ME470/Hunyuan 2.1/save_dir/
+
+# Python caches
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

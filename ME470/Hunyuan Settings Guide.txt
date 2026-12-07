@@ -1,0 +1,61 @@
+===================================================================
+                  HUNYUAN 3D-2.1 SETTINGS GUIDE
+===================================================================
+
+1. Inference Steps (num_inference_steps)
+-------------------------------------------------------------------
+• Function: Controls how many iterative denoising steps the 
+  diffusion/flow-matching model performs when constructing the 3D 
+  representation from initial noise.
+• Typical Range: 5 to 50 steps (Default: 30–50 for standard, ~5 for Fast/Turbo)
+• Trade-offs:
+  - Higher (e.g., 50): Improves surface smoothness, structural coherence,
+    and detail alignment with input image. Increases generation time linearly.
+  - Lower (e.g., 10–20): Accelerates generation, but can produce rough 
+    surfaces, incomplete geometries, or structural noise.
+
+2. Octree Resolution (octree_resolution)
+-------------------------------------------------------------------
+• Function: Defines the resolution of the spatial 3D octree voxel grid 
+  used during 3D decoding and isosurface extraction (converting neural 
+  representations into polygon meshes).
+• Typical Range: 64 to 512 (Default: 256)
+• Trade-offs:
+  - Higher (e.g., 384–512): Captures sharp edges, thin details, and 
+    intricate geometry. Requires significantly higher GPU VRAM.
+  - Lower (e.g., 64–128): Dramatically reduces VRAM consumption and 
+    speeds up processing, but softens fine features.
+
+3. Guidance Scale (guidance_scale)
+-------------------------------------------------------------------
+• Function: Regulates Classifier-Free Guidance (CFG), dictating how 
+  strictly the model adheres to your input image/text prompt versus 
+  generating generalized 3D features.
+• Typical Range: 1.0 to 15.0 (Default: 5.0 to 7.5)
+• Trade-offs:
+  - Higher (e.g., 7.5–12.0): Forces strong adherence to reference visual 
+    features. Values >12 can cause distorted proportions or surface noise.
+  - Lower (e.g., 1.0–3.0): Yields smoother surfaces and artistic freedom, 
+    but may drift from key input details.
+
+4. Number of Chunks (num_chunks)
+-------------------------------------------------------------------
+• Function: Determines the batch chunk size used when querying 3D 
+  spatial points during VAE decoding and isosurface generation.
+• Typical Range: 1,000 to 500,000 (Default: 8,000 to 100,000)
+• Trade-offs:
+  - Higher (e.g., 100,000+): Evaluates larger portions of the grid in 
+    parallel, speeding up processing time. Requires more GPU VRAM.
+  - Lower (e.g., 8,000–16,000): Reduces VRAM overhead to prevent CUDA 
+    Out Of Memory errors on mid-range GPUs.
+
+5. Target Face Number (target_face_num / face_count)
+-------------------------------------------------------------------
+• Function: Defines the maximum triangle mesh polycount limit applied 
+  during post-processing surface simplification (quadric mesh decimation).
+• Typical Range: 1,000 to 100,000+ triangles (Default: 40,000 to 50,000)
+• Trade-offs:
+  - Higher (e.g., 50,000–100,000): Preserves high-density geometric 
+    contours, but results in larger file sizes (.glb/.obj).
+  - Lower (e.g., 5,000–20,000): Decimates surface into a lightweight, 
+    game-ready low-poly asset with small file sizes.

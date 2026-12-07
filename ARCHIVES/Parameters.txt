@@ -1,0 +1,86 @@
+================================================================================
+UNIFIED BATCH 3D GENERATION PIPELINE (v4) - PARAMETER GUIDE
+================================================================================
+-i, --input_dir <str>
+    Path to the input directory containing cropped or isolated PNG images
+    Default: "SynthViews/depth"
+
+-o, --output_dir <str>
+    Directory path where generated and scaled output STL reconstruction meshes 
+    will be saved.
+    Default: "output_stls"
+
+--log <str>
+    File path for the execution and metrics CSV log file. It logs generation 
+    timings, random seeds, detected layers, calculated heights, and face counts.
+    Default: "reconstruction_log_3.csv"
+
+--reference_stl <str>
+    Absolute or relative path to the full reference ground-truth STL model 
+    used for base XY footprint anchoring.
+    Default: os.path.abspath("STLs/Empire_100.stl")
+
+--layer_height <float>
+    Nominal slice thickness in millimeters (mm) per layer during FDM printing.
+    Default: 0.2
+
+--first_layer_height <float>
+    Initial layer thickness in mm (often thicker for better bed adhesion).
+    Default: 0.2
+
+--target_layer <int>
+    Fallback layer number if the image filename lacks parseable layer tags.
+    Default: None
+
+FILENAME LAYER PARSING BEHAVIOR:
+- The script automatically checks filenames for patterns such as:
+  1. Explicit tags: `layer_150`, `L150`, `layer150`
+  2. Trailing numbers right before extension: `_150.png`
+  3. Leading numbers at start of file: `150_...`
+- If a layer number is found, it calculates the expected physical Z height.
+- If no layer number is found and `--target_layer` is not specified, it safely 
+  falls back to Isotropic XY scaling using the reference model footprint.
+
+--scale_mode <str>
+    Defines how the reconstructed mesh is scaled against physical dimensions:
+    - "decoupled_xyz": Independently scales the XY footprint to match the 
+      reference ground truth and scales the Z-axis to match the calculated 
+      layer height (Height = First_Layer + (Layer_Num - 1) * Layer_Height). 
+      Recommended to counter network aspect ratio drift.
+    - "isotropic_z": Uniformly scales all axes (X, Y, and Z) based purely on 
+      the physical Z-height ratio.
+    - "isotropic_xy": Uniformly scales all axes based purely on the reference 
+      2D XY bounding footprint.
+    Default: "decoupled_xyz"
+
+--seed <int>
+    Sets random seeds across Python, NumPy, and PyTorch alongside deterministic 
+    CUDA algorithms and Flash-SDP optimizations for fully reproducible generations.
+    Default: None (fully random seed per run)
+
+--steps <int>
+    Number of inference flow-matching steps executed by the Hunyuan3D-2.1 DiT pipeline.
+    Default: 75
+
+--guidance_scale <float>
+    Classifier-Free Guidance (CFG) scale governing prompt/image conditioning adherence.
+    Default: 9.0
+
+--octree_resolution <int>
+    Voxel octree resolution used during marching cubes mesh extraction inside 
+    the Hunyuan3D pipeline.
+    Default: 400
+
+--num_chunks <int>
+    Chunk size utilized during heavy tensor processing to prevent VRAM overflow.
+    Default: 100000
+
+--spatial_tolerance <float>
+    Maximum allowable geometric deviation in mm for Open3D vertex clustering 
+    simplification (decimation). Reduces mesh file weight while keeping geometry intact.
+    Default: 0.2
+
+--swap_yz <bool>
+    Flag to automatically swap Y and Z axes to align pipeline coordinate systems 
+    with standard CAD/slicer orientations. Enabled by default.
+    Default: True (flag present)

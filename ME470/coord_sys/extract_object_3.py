@@ -1,0 +1,88 @@
+"""
+Object Isolation and Dimension Extraction Script - Iteration 4
+Features:
+- Balanced HSV Clamping (Removes loose reflection noise without clipping the object body)
+- Robust Morphological Smoothing & Contour Selection
+- Eliminates brittle background subtraction (absdiff) to prevent object truncation
+"""
+
+import argparse
+from pathlib import Path
+import cv2
+import numpy as np
+
+def safe_align_and_extract_object(ref_image_path, target_image_path, output_path="extracts/object.png", scale_factor=2):
+    ref_path = Path(ref_image_path)
+    target_path = Path(target_image_path)
+    out_path = Path(output_path)
+
+    if not ref_path.exists() or not target_path.exists():
+        raise FileNotFoundError("Could not find reference or target images.")
+
+    ref_img = cv2.imread(str(ref_path))
+    target_img = cv2.imread(str(target_path))
+
+    ref_gray = cv2.cvtColor(ref_img, cv2.COLOR_BGR2GRAY)
+    target_gray = cv2.cvtColor(target_img, cv2.COLOR_BGR2GRAY)
+
+    # 1. Setup ECC Alignment (Camera bump safety)
+    h, w = ref_gray.shape
+    align_mask = np.ones((h, w), dtype=np.uint8) * 255
+    center_x, center_y = w // 2, h // 2
+    cv2.rectangle(align_mask, (center_x - 300, center_y - 300), (center_x + 300, center_y + 300), 0, -1)
+
+    warp_matrix = np.eye(2, 3, dtype=np.float32)
+    criteria = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 50, 1e-3)
+
+    try:
+        _, warp_matrix = cv2.findTransformECC(ref_gray, target_gray, warp_matrix, cv2.MOTION_AFFINE, criteria, inputMask=align_mask)
+        aligned_target = cv2.warpAffine(target_img, warp_matrix, (w, h), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP)
+        print("Camera alignment successful.")
+    except cv2.error:
+        print("Camera alignment skipped; using target image directly.")
+        aligned_target = target_img
+
+    # 2. Balanced HSV Clamping (Stricter than [30,30] to reject bed scatter, but wide enough to keep the print)
+    hsv = cv2.cvtColor(aligned_target, cv2.COLOR_BGR2HSV)
+    lower_purple = np.array([115, 50, 50])  
+    upper_purple = np.array([165, 255, 255])
+    mask = cv2.inRange(hsv, lower_purple, upper_purple)
+
+    # 3. Morphological Cleanup to bridge gaps and remove isolated specks
+    open_kernel = np.ones((3, 3), np.uint8)
+    close_kernel = np.ones((11, 11), np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, open_kernel)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, close_kernel)
+
+    # 4. Sub-Pixel Contour Refinement via Upscaling
+    high_res_h, high_res_w = h * scale_factor, w * scale_factor
+    high_res_mask = cv2.resize(mask, (high_res_w, high_res_h), interpolation=cv2.INTER_CUBIC)
+    _, high_res_mask = cv2.threshold(high_res_mask, 127, 255, cv2.THRESH_BINARY)
+
+    contours, _ = cv2.findContours(high_res_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    final_high_res_mask = np.zeros_like(high_res_mask)
+    
+    if contours:
+        largest_contour = max(contours, key=cv2.contourArea)
+        if cv2.contourArea(largest_contour) > (200 * (scale_factor ** 2)):
+            cv2.drawContours(final_high_res_mask, [largest_contour], 0, 255, thickness=cv2.FILLED)
+
+    final_mask = cv2.resize(final_high_res_mask, (w, h), interpolation=cv2.INTER_AREA)
+    _, final_mask = cv2.threshold(final_mask, 127, 255, cv2.THRESH_BINARY)
+
+    # 5. Final Export
+    isolated_object = cv2.bitwise_and(aligned_target, aligned_target, mask=final_mask)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out_path), isolated_object)
+    print(f"Extraction successful: {out_path.resolve()}")
+            
+    return isolated_object, final_mask
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ref", type=str, required=True, help="Path to empty bed image")
+    parser.add_argument("--target", type=str, required=True, help="Path to print image")
+    parser.add_argument("--output", type=str, default="extracts/object.png", help="Output path")
+    parser.add_argument("--scale", type=int, default=2, help="Upscaling factor")
+    args = parser.parse_args()
+    safe_align_and_extract_object(args.ref, args.target, args.output, args.scale)

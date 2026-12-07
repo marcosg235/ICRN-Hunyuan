@@ -1,0 +1,2 @@
+ground_truth,reconstruction,ref_height_mm,raw_recon_height_mm,raw_height_diff_um,raw_scale_ratio,env_vol_err_pct,hull_vol_err_pct,ell_vol_err_pct,dft_shell_vol_err_pct,env_dice,env_iou,vol_dft_pct,V_ref_mm3,V_test_mm3,colormap_min_um,colormap_max_um,colormap_mean_um,colormap_mode_um,registration_fitness,registration_rmse
+Empire_25.stl,ESB_25_ISO.stl,50.0,50.0,0.0,1.0,-0.35,-0.33,-0.27,-0.09,0.9978,0.9956,0.33,69839.51,69607.8,-342.46,340.51,10.5,17.0,0.9999,0.410396

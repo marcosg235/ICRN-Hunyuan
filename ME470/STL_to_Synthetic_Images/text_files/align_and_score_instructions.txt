@@ -1,0 +1,68 @@
+# ALIGN AND SCORE 12 - TERMINAL USAGE GUIDE
+
+This guide explains how to execute the final production-ready script (`align_and_score_12.py`) from the terminal, including all available command-line arguments, default values, and functional descriptions.
+
+---
+
+### Basic Command Example
+
+To run the script with default settings for a ground truth and reconstruction STL pair:
+
+```bash
+python3 align_and_score_12.py \\
+    --ground-truth hex_manifold_ground_truth.stl \\
+    --reconstruction hex_manifold_3D_reconst.stl \\
+    --out-dir .
+```
+
+---
+
+### All Modifiable Parameters & Arguments
+
+| Argument | Type | Default | Function |
+| :--- | :--- | :--- | :--- |
+| `--ground-truth` | Path | **Required** | Filepath to the reference ground truth `.stl` mesh. |
+| `--reconstruction` | Path | **Required** | Filepath to the reconstructed test `.stl` mesh. |
+| `--out-dir` | Path | `.` | Target directory where output CSV files, Excel spreadsheets, alignment figures, and colormaps will be saved. |
+| `--image-dir` | Path | `SynthViews/depth` | Directory containing the 2D reference PNG images used for automated silhouette/edge matching and visual overlays. |
+| `--base-elev` | Float | `40.0` | Seeded starting camera elevation angle (in degrees) for the optimizer. |
+| `--base-azim` | Float | `105.0` | Seeded starting camera azimuth angle (in degrees) for the optimizer. |
+| `--fixed-elev` | Float | `None` | Optional hard override for camera elevation, completely bypassing automated view optimization. |
+| `--fixed-azim` | Float | `None` | Optional hard override for camera azimuth, completely bypassing automated view optimization. |
+| `--reg-points` | Integer | `30000` | Number of uniform random points sampled from each mesh for the multi-candidate registration phase. |
+| `--shell-samples` | Integer | `50000` | Number of shell sample points used for evaluating the shell delta volume error metric. |
+
+---
+
+### Advanced Usage Examples
+
+#### 1. Running with Custom Output Directory and Custom Image Source
+```bash
+python align_and_score_13.py \
+    --ground-truth STLs/Empire_100.stl \
+    --reconstruction Synth_Hunyuan_STLs/ESB_25/ESB_25_ISO_recon.stl \
+    --out-dir partial_align \
+    --image-dir test_images/ESB_25 \
+    --base-elev 46 \
+    --base-azim 153
+```
+
+#### 2. Forcing a Specific Camera View (Bypassing Auto-Alignment)
+If you already know the exact camera perspective required for a particular model family, you can lock the view explicitly:
+```bash
+python3 align_and_score_12.py \\
+    --ground-truth gt.stl \\
+    --reconstruction recon.stl \\
+    --force-elev 35.0 \\
+    --force-azim 90.0
+```
+
+#### 3. Faster / Lower Fidelity Execution (For Massive Meshes)
+To speed up execution on exceptionally dense point clouds or complex meshes:
+```bash
+python3 align_and_score_12.py \\
+    --ground-truth huge_gt.stl \\
+    --reconstruction huge_recon.stl \\
+    --reg-points 12000 \\
+    --shell-samples 20000
+```

@@ -1,0 +1,72 @@
+# Comprehensive 3D Reconstruction Parameter Guide & Optimization Reference
+Target Model: Hunyuan3D 2.1 | Environment: Jupyter / CUDA GPU
+
+This document serves as a technical reference for tuning, documenting, and optimizing 3D mesh reconstructions from synthetic depth/normal views.
+
+---
+
+## 1. Optimal Convergence Parameters (Ground Truth Alignment)
+Based on comparative analysis of depth colormaps and surface error metrics:
+- **Optimal Polar (Elevation) Angle:** 035 degrees
+- **Optimal Azimuth Angle:** 090 degrees
+- **Target Metric Goal:** Minimize surface mean error (achieving ~ -10 um offset with balanced green error distribution). Use Mean error as the primary optimization objective to capture full distribution magnitude, supplemented by Mode (rounded) error to verify core geometric stability.
+
+---
+
+## 2. Core Generative Parameters: Pros, Cons, and Impact
+
+### --octree_resolution (Default: 256 | Recommended High-Detail: 400)
+- **What it does:** Defines the volumetric voxel grid resolution for the Marching Cubes algorithm.
+- **Pros:** 
+  - Captures finer architectural details, sharper edges, and complex surface contours of models like `Empire_25.stl`.
+  - Reduces blocky discretization artifacts on curved or sloped surfaces.
+- **Cons:** 
+  - Drastically increases VRAM consumption.
+  - Extends inference time significantly and can trigger CUDA Out-Of-Memory (OOM) errors if memory chunking is not scaled.
+
+### --steps (Default: 30 | Recommended: 75)
+- **What it does:** Controls the number of flow-matching/diffusion inference steps.
+- **Pros:** 
+  - Allows the model more iterative cycles to smooth out noise and converge accurately onto input depth map features.
+  - Improves overall surface smoothness and structural consistency.
+- **Cons:** 
+  - Linearly increases processing time per image during batch execution.
+  - Exhibits diminishing returns past 75 steps, wasting compute time for negligible visual gains.
+
+### --guidance_scale (Default: 7.5 | Recommended: 9.0)
+- **What it does:** Determines how strictly the model adheres to the input image prompt versus generic shape priors.
+- **Pros:** 
+  - Forces the generator to closely match unique features present in rendered depth views rather than defaulting to average training shapes.
+  - Enhances feature contrast and structural alignment.
+- **Cons:** 
+  - Excessively high values can introduce high-frequency noise, unnatural sharp edges, or over-sharpened reconstruction artifacts.
+  - Can cause gradient destabilization or surface warping if pushed beyond the stable range (7.5 to 9.5).
+
+### --num_chunks (Default: 15000 | Recommended for High Grid: 75000)
+- **What it does:** Manages how memory blocks are chunked and processed during mesh extraction.
+- **Pros:** 
+  - Essential safety measure when running high `--octree_resolution` values (e.g., 400), preventing crashes by distributing memory loads.
+- **Cons:** 
+  - Inappropriate chunk sizing relative to grid resolution can cause memory fragmentation, inefficient GPU utilization, or processing stalls.
+
+### --target_faces (Default: 10000 | Automated Reference Matching)
+- **What it does:** Sets the target polygon count ceiling after quadric decimation or simplification.
+- **Pros:** 
+  - Preserves intricate geometry when set appropriately, preventing decimation algorithms from collapsing critical vertices.
+- **Cons:** 
+  - Forcing an exact match to ground truth face counts via aggressive decimation can collapse sharp edges and strip away valid topological features. Conversely, over-parameterized mesh counts trap marching cubes noise and surface ripples, inflating STL file sizes and slowing down batch metric scripts.
+
+---
+
+## 3. Recommended Production Configuration Command
+```bash
+python generate_3d.py \
+    -i SynthViews/depth/Empire_25_depth_polar_035_azim_090.png \
+    -o final_model.stl \
+    --steps 75 \
+    --guidance_scale 9.0 \
+    --octree_resolution 400 \
+    --num_chunks 75000 \
+    --target_faces 25000
+```
+EOF

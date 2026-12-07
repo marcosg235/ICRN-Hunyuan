@@ -1,0 +1,658 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import math
+import time
+from pathlib import Path
+from typing import Dict, Optional, Tuple
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.image as mpimg
+from matplotlib.patches import Patch
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+import numpy as np
+import open3d as o3d
+import pandas as pd
+import trimesh
+from scipy.spatial import cKDTree
+
+# ── tunables ─────────
+DIM_PCTL = (0.5, 99.5)
+N_SHELL_SAMPLES = 50_000
+REG_N_POINTS = 30_000
+REG_SCREEN_KEEP = 6
+MIN_POLISH_SCALE, MAX_POLISH_SCALE = 0.83, 1.20
+
+# ── figure style ─────────
+GT_COLOR = "#00BFFF"       
+TEST_COLOR = "#FF3366"     
+EDGE_COLOR = "#444444"     
+FACE_ALPHA = 0.35          
+EDGE_LINEWIDTH = 0.1
+PLOT_MAX_TRIS = 60_000  
+PANEL_TITLE_FONTSIZE = 16
+LEGEND_FONTSIZE = 16
+SUPTITLE_FONTSIZE = 15
+
+
+# ── mesh loading ─────────────────────────────────────────────────────────────
+def load_clean(path: Path) -> o3d.geometry.TriangleMesh:
+    m = o3d.io.read_triangle_mesh(str(path))
+    m.remove_duplicated_vertices()
+    m.remove_duplicated_triangles()
+    m.remove_degenerate_triangles()
+    m.remove_unreferenced_vertices()
+    return m
+
+
+def to_trimesh(m_o3d: o3d.geometry.TriangleMesh) -> trimesh.Trimesh:
+    return trimesh.Trimesh(
+        vertices=np.asarray(m_o3d.vertices),
+        faces=np.asarray(m_o3d.triangles),
+        process=False,
+    )
+
+
+# ── view auto-alignment (Silhouette Matching) ────────────────────────────────
+def find_best_view(mesh: o3d.geometry.TriangleMesh, img_path: Path) -> Tuple[float, float]:
+    """
+    Brute-forces the optimal camera view by rendering the 3D mesh from multiple angles 
+    and matching the resulting silhouette to the 2D reference photo via IoU.
+    """
+    if not img_path.exists():
+        return 35.264, 45.0
+
+    print("  Auto-aligning 3D view to match reference photo silhouette...")
+    try:
+        # Load and flatten reference image to grayscale
+        img = mpimg.imread(str(img_path))
+        if img.ndim >= 3:
+            img = img[..., :3].mean(axis=2)
+        
+        # Auto-detect background (white or black) using corner pixels
+        corners = [img[0,0], img[0,-1], img[-1,0], img[-1,-1]]
+        if np.median(corners) > 0.5:
+            mask_ref = img < 0.95
+        else:
+            mask_ref = img > 0.05
+            
+        if mask_ref.sum() == 0:
+            return 35.264, 45.0
+            
+        # Crop reference mask to tight bounding box
+        rows = np.any(mask_ref, axis=1)
+        cols = np.any(mask_ref, axis=0)
+        ymin, ymax = np.where(rows)[0][[0, -1]]
+        xmin, xmax = np.where(cols)[0][[0, -1]]
+        mask_ref_cropped = mask_ref[ymin:ymax+1, xmin:xmax+1]
+        
+        # Standardize grid size for scale/aspect ratio invariant matching
+        target_shape = (32, 32)
+        y_idx = np.round(np.linspace(0, mask_ref_cropped.shape[0]-1, target_shape[0])).astype(int)
+        x_idx = np.round(np.linspace(0, mask_ref_cropped.shape[1]-1, target_shape[1])).astype(int)
+        mask_ref_small = mask_ref_cropped[np.ix_(y_idx, x_idx)]
+
+        # Decimate mesh heavily for lightning-fast rendering
+        tris = _decimated_triangles(mesh, max_tris=1500)
+        center, half_range = _bounds(tris)
+        
+        best_iou = -1
+        best_view = (35.264, 45.0)
+        
+        # Candidate angle grid
+        elevs = [-60, -45, -30, -15, 0, 15, 30, 45, 60]
+        azims = np.arange(0, 360, 15)
+        
+        fig = plt.figure(figsize=(1.5, 1.5), dpi=50)
+        canvas = FigureCanvasAgg(fig)
+        ax = fig.add_subplot(111, projection='3d')
+        poly = Poly3DCollection(tris, facecolor='black', edgecolor='none')
+        ax.add_collection3d(poly)
+        _set_panel_bounds(ax, center, half_range)
+        
+        for el in elevs:
+            for az in azims:
+                ax.view_init(elev=el, azim=az)
+                canvas.draw()
+                buf = canvas.buffer_rgba()
+                rendered = np.asarray(buf)[..., 0] 
+                
+                # Matplotlib background is white
+                mask_rend = rendered < 250
+                
+                if mask_rend.sum() == 0:
+                    continue
+                    
+                r_rows = np.any(mask_rend, axis=1)
+                r_cols = np.any(mask_rend, axis=0)
+                if not np.any(r_rows) or not np.any(r_cols):
+                    continue
+                    
+                r_ymin, r_ymax = np.where(r_rows)[0][[0, -1]]
+                r_xmin, r_xmax = np.where(r_cols)[0][[0, -1]]
+                mask_rend_cropped = mask_rend[r_ymin:r_ymax+1, r_xmin:r_xmax+1]
+                
+                ry_idx = np.round(np.linspace(0, mask_rend_cropped.shape[0]-1, target_shape[0])).astype(int)
+                rx_idx = np.round(np.linspace(0, mask_rend_cropped.shape[1]-1, target_shape[1])).astype(int)
+                mask_rend_resized = mask_rend_cropped[np.ix_(ry_idx, rx_idx)]
+                
+                # Compare shapes
+                intersection = np.logical_and(mask_ref_small, mask_rend_resized).sum()
+                union = np.logical_or(mask_ref_small, mask_rend_resized).sum()
+                iou = intersection / union if union > 0 else 0
+                
+                if iou > best_iou:
+                    best_iou = iou
+                    best_view = (float(el), float(az))
+                    
+        plt.close(fig)
+        print(f"  Best view found: elev={best_view[0]}, azim={best_view[1]} (IoU match: {best_iou:.2f})")
+        return best_view
+    except Exception as e:
+        print(f"  Warning: Silhouette auto-alignment failed ({e}). Using default view.")
+        return 35.264, 45.0
+
+
+# ── registration ─────────────────────────────────────────────────────────────
+def _fpfh(pcd: o3d.geometry.PointCloud, voxel: float):
+    down = pcd.voxel_down_sample(voxel)
+    down.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=voxel * 2.0, max_nn=30))
+    fpfh = o3d.pipelines.registration.compute_fpfh_feature(
+        down, o3d.geometry.KDTreeSearchParamHybrid(radius=voxel * 5.0, max_nn=100)
+    )
+    return down, fpfh
+
+
+def _pca_axes(points: np.ndarray) -> np.ndarray:
+    cov = np.cov(points.T)
+    eigvals, eigvecs = np.linalg.eigh(cov)
+    order = np.argsort(eigvals)[::-1]
+    return eigvecs[:, order]
+
+
+def _icp_rigid(source, target, threshold, init, max_iter=60):
+    return o3d.pipelines.registration.registration_icp(
+        source, target, threshold, init,
+        o3d.pipelines.registration.TransformationEstimationPointToPoint(with_scaling=False),
+        o3d.pipelines.registration.ICPConvergenceCriteria(
+            relative_fitness=1e-7, relative_rmse=1e-7, max_iteration=max_iter
+        ),
+    )
+
+
+def _multiscale_icp_rigid(source, target, voxel, init):
+    transform = init
+    result = None
+    for mult in (8.0, 4.0, 2.0, 1.0, 0.5):
+        result = _icp_rigid(source, target, voxel * mult, transform)
+        transform = result.transformation
+    return result
+
+
+def _transform_scale(transform: np.ndarray) -> float:
+    return float(np.cbrt(max(np.linalg.det(transform[:3, :3]), 1e-30)))
+
+
+def _umeyama_scale(test_pcd, ref_pcd, transform, thresh) -> float:
+    reg = o3d.pipelines.registration
+    aligned = o3d.geometry.PointCloud(test_pcd)
+    aligned.transform(transform)
+    ev = reg.evaluate_registration(aligned, ref_pcd, thresh, np.eye(4))
+    corr = np.asarray(ev.correspondence_set)
+    if len(corr) < 50:
+        return 1.0
+    sp = np.asarray(aligned.points)[corr[:, 0]]
+    tp = np.asarray(ref_pcd.points)[corr[:, 1]]
+    ss = float(np.sum((sp - sp.mean(axis=0)) ** 2))
+    st = float(np.sum((tp - tp.mean(axis=0)) ** 2))
+    if ss < 1e-9:
+        return 1.0
+    return float(np.sqrt(st / ss))
+
+
+def _symmetric_fitness(test_pcd, ref_pcd, transform, thresh) -> float:
+    reg = o3d.pipelines.registration
+    fwd = reg.evaluate_registration(test_pcd, ref_pcd, thresh, transform).fitness
+    aligned = o3d.geometry.PointCloud(test_pcd)
+    aligned.transform(transform)
+    bwd = reg.evaluate_registration(ref_pcd, aligned, thresh, np.eye(4)).fitness
+    return min(fwd, bwd)
+
+
+def _pca_candidate_rotations(ref_pts: np.ndarray, test_pts: np.ndarray) -> list:
+    Vr = _pca_axes(ref_pts)
+    Vt = _pca_axes(test_pts)
+    orderings = [Vt, Vt[:, [0, 2, 1]]]
+    signs = [
+        (1, 1, 1), (-1, 1, 1), (1, -1, 1), (1, 1, -1),
+        (-1, -1, 1), (-1, 1, -1), (1, -1, -1), (-1, -1, -1),
+    ]
+    candidates = []
+    for Vt_o in orderings:
+        for s in signs:
+            Vt_signed = Vt_o @ np.diag(s)
+            R = Vr @ Vt_signed.T
+            if np.linalg.det(R) > 0:
+                candidates.append(R)
+    return candidates
+
+
+def _grid_candidate_rotations(steps: int = 4) -> list:
+    angles = np.linspace(0, 2 * math.pi, steps, endpoint=False)
+    candidates = []
+    for rx in angles:
+        for ry in angles:
+            for rz in angles:
+                Rx = o3d.geometry.get_rotation_matrix_from_xyz((rx, 0, 0))
+                Ry = o3d.geometry.get_rotation_matrix_from_xyz((0, ry, 0))
+                Rz = o3d.geometry.get_rotation_matrix_from_xyz((0, 0, rz))
+                candidates.append(Rz @ Ry @ Rx)
+    return candidates
+
+
+def register_to_reference(
+    ref_mesh: o3d.geometry.TriangleMesh,
+    test_mesh: o3d.geometry.TriangleMesh,
+    n_points: int = REG_N_POINTS,
+    n_ransac_trials: int = 3,
+) -> Tuple[np.ndarray, float, float, float]:
+    ref_pcd = ref_mesh.sample_points_uniformly(n_points)
+    test_pcd = test_mesh.sample_points_uniformly(n_points)
+
+    ref_center = np.median(np.asarray(ref_pcd.points), axis=0)
+    test_center = np.median(np.asarray(test_pcd.points), axis=0)
+    ref_pcd.translate(-ref_center)
+    test_pcd.translate(-test_center)
+
+    ref_pts = np.asarray(ref_pcd.points)
+    test_pts = np.asarray(test_pcd.points)
+    ref_scale0 = float(np.sqrt(np.mean(np.sum(ref_pts ** 2, axis=1))))
+    test_scale0 = float(np.sqrt(np.mean(np.sum(test_pts ** 2, axis=1))))
+    pre_scale = ref_scale0 / max(test_scale0, 1e-12)
+    test_pcd.scale(pre_scale, center=(0.0, 0.0, 0.0))
+    test_pts = np.asarray(test_pcd.points)
+
+    voxel = max(ref_scale0 / 40.0, 1e-6)
+
+    init_rotations = _pca_candidate_rotations(ref_pts, test_pts)
+    init_rotations.extend(_grid_candidate_rotations(steps=4))
+
+    ref_down, ref_fpfh = _fpfh(ref_pcd, voxel)
+    test_down, test_fpfh = _fpfh(test_pcd, voxel)
+    
+    fgr_result = o3d.pipelines.registration.registration_fgr_based_on_feature_matching(
+        test_down, ref_down, test_fpfh, ref_fpfh,
+        o3d.pipelines.registration.FastGlobalRegistrationOption(
+            maximum_correspondence_distance=voxel * 2.0
+        )
+    )
+    init_rotations.append(fgr_result.transformation[:3, :3])
+
+    for _ in range(n_ransac_trials):
+        result = o3d.pipelines.registration.registration_ransac_based_on_feature_matching(
+            test_down, ref_down, test_fpfh, ref_fpfh,
+            mutual_filter=True,
+            max_correspondence_distance=voxel * 1.5,
+            estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(False),
+            ransac_n=4,
+            checkers=[
+                o3d.pipelines.registration.CorrespondenceCheckerBasedOnEdgeLength(0.9),
+                o3d.pipelines.registration.CorrespondenceCheckerBasedOnDistance(voxel * 1.5),
+            ],
+            criteria=o3d.pipelines.registration.RANSACConvergenceCriteria(100_000, 0.999),
+        )
+        init_rotations.append(result.transformation[:3, :3])
+
+    sym_thresh = voxel * 2.0
+
+    screened = []
+    for R in init_rotations:
+        init = np.eye(4)
+        init[:3, :3] = R
+        coarse = _icp_rigid(test_pcd, ref_pcd, voxel * 8.0, init, max_iter=20)
+        s = _symmetric_fitness(test_pcd, ref_pcd, coarse.transformation, sym_thresh)
+        screened.append((s, coarse.transformation))
+    if not screened:
+        screened = [(0.0, np.eye(4))]
+    screened.sort(key=lambda t: -t[0])
+
+    best_T = np.eye(4)
+    best_score = -1.0
+    for _, coarse_T in screened[:REG_SCREEN_KEEP]:
+        icp = _multiscale_icp_rigid(test_pcd, ref_pcd, voxel, coarse_T)
+        s = _symmetric_fitness(test_pcd, ref_pcd, icp.transformation, sym_thresh)
+        if s > best_score:
+            best_score, best_T = s, icp.transformation
+
+    scale_polish = _umeyama_scale(test_pcd, ref_pcd, best_T, sym_thresh)
+    scale_polish = min(max(scale_polish, MIN_POLISH_SCALE), MAX_POLISH_SCALE)
+    polished_T = best_T.copy()
+    polished_T[:3, :3] *= scale_polish
+    score_polished = _symmetric_fitness(test_pcd, ref_pcd, polished_T, sym_thresh)
+    if score_polished >= best_score - 0.02:
+        best_T, best_score = polished_T, score_polished
+
+    icp_scaled_transform = best_T
+
+    T_center_test = np.eye(4)
+    T_center_test[:3, 3] = -test_center
+
+    T_prescale = np.eye(4)
+    T_prescale[:3, :3] *= pre_scale
+
+    T_uncenter_ref = np.eye(4)
+    T_uncenter_ref[:3, 3] = ref_center
+
+    full_transform = T_uncenter_ref @ icp_scaled_transform @ T_prescale @ T_center_test
+
+    total_scale = pre_scale * _transform_scale(icp_scaled_transform)
+    final_eval = o3d.pipelines.registration.evaluate_registration(test_pcd, ref_pcd, sym_thresh, best_T)
+    return full_transform, total_scale, float(best_score), float(final_eval.inlier_rmse)
+
+
+# ── volume metrics ────────────────────────────────────
+def _vertex_areas(mesh: o3d.geometry.TriangleMesh) -> np.ndarray:
+    v = np.asarray(mesh.vertices)
+    f = np.asarray(mesh.triangles)
+    tri = v[f]
+    a = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+    va = np.zeros(len(v))
+    for k in range(3):
+        np.add.at(va, f[:, k], a / 3.0)
+    return va
+
+def shell_delta_volume(ref_mesh, test_mesh, n_samples: int, seed: int = 0) -> float:
+    o3d.utility.random.seed(int(seed))
+    ref = o3d.geometry.TriangleMesh(ref_mesh)
+    ref.compute_vertex_normals()
+    rv = np.asarray(ref.vertices)
+    rn = np.asarray(ref.vertex_normals)
+    ra = _vertex_areas(ref)
+    pts = np.asarray(test_mesh.sample_points_uniformly(n_samples).points)
+    _, idx = cKDTree(pts).query(rv, k=1, workers=-1)
+    delta = pts[idx] - rv
+    d_n = np.einsum("ij,ij->i", delta, rn)
+    return float(np.sum(d_n * ra))
+
+def enclosed_volume(m_o3d: o3d.geometry.TriangleMesh) -> float:
+    tm = to_trimesh(m_o3d)
+    if not tm.is_watertight:
+        tm = tm.copy()
+        trimesh.repair.fill_holes(tm)
+    return float(abs(tm.volume))
+
+def safe_hull_volume(m_o3d: o3d.geometry.TriangleMesh) -> float:
+    try:
+        return float(to_trimesh(m_o3d).convex_hull.volume)
+    except Exception:
+        return float("nan")
+
+def scene_for(mesh: o3d.geometry.TriangleMesh) -> o3d.t.geometry.RaycastingScene:
+    sc = o3d.t.geometry.RaycastingScene()
+    sc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(mesh))
+    return sc
+
+def heightfield(scene, xs, ys, z_above):
+    gx, gy = np.meshgrid(xs, ys, indexing="ij")
+    origins = np.stack([gx.ravel(), gy.ravel(), np.full(gx.size, z_above)], axis=1)
+    rays = np.concatenate([origins, np.tile([0.0, 0.0, -1.0], (len(origins), 1))], axis=1).astype(np.float32)
+    t_hit = scene.cast_rays(o3d.core.Tensor(rays))["t_hit"].numpy()
+    hit = np.isfinite(t_hit)
+    z_top = z_above - t_hit
+    z_top[~hit] = np.nan
+    return z_top, hit
+
+def robust_dims(mesh: o3d.geometry.TriangleMesh, z0: float = None):
+    V = np.asarray(mesh.vertices)
+    lo = np.percentile(V, DIM_PCTL[0], axis=0)
+    hi = np.percentile(V, DIM_PCTL[1], axis=0)
+    L = hi[0] - lo[0]
+    W = hi[1] - lo[1]
+    H = (hi[2] - z0) if z0 is not None else (hi[2] - lo[2])
+    return float(L), float(W), float(H)
+
+def hemi_ellipsoid_volume(L, W, H) -> float:
+    return math.pi / 6.0 * L * W * H
+
+def analyze_pair(ref: o3d.geometry.TriangleMesh, test: o3d.geometry.TriangleMesh,
+                 xy_cell: float, shell_samples: int) -> dict:
+    rV = np.asarray(ref.vertices)
+    tV = np.asarray(test.vertices)
+    z0 = float(rV[:, 2].min())
+
+    mins = np.minimum(rV.min(0), tV.min(0))[:2] - xy_cell
+    maxs = np.maximum(rV.max(0), tV.max(0))[:2] + xy_cell
+    xs = np.arange(mins[0], maxs[0] + xy_cell, xy_cell)
+    ys = np.arange(mins[1], maxs[1] + xy_cell, xy_cell)
+    z_above = max(rV[:, 2].max(), tV[:, 2].max()) + 5.0
+    cell = xy_cell * xy_cell
+
+    zt_ref, _ = heightfield(scene_for(ref), xs, ys, z_above)
+    zt_test, _ = heightfield(scene_for(test), xs, ys, z_above)
+
+    h_ref = np.nan_to_num(np.clip(zt_ref - z0, 0, None))
+    h_test = np.nan_to_num(np.clip(zt_test - z0, 0, None))
+
+    V_ref = float(h_ref.sum() * cell)
+    V_test = float(h_test.sum() * cell)
+    inter = float(np.minimum(h_ref, h_test).sum() * cell)
+    union = float(np.maximum(h_ref, h_test).sum() * cell)
+
+    Lr, Wr, Hr = robust_dims(ref, z0)
+    Lt, Wt, Ht = robust_dims(test, z0)
+    Ve_ref = hemi_ellipsoid_volume(Lr, Wr, Hr)
+    Ve_test = hemi_ellipsoid_volume(Lt, Wt, Ht)
+
+    V_hull_ref = safe_hull_volume(ref)
+    V_hull_test = safe_hull_volume(test)
+
+    shell_dv = shell_delta_volume(ref, test, shell_samples)
+
+    V_solid_ref = enclosed_volume(ref)
+    V_solid_test = enclosed_volume(test)
+    vol_dft_pct = 100.0 * abs(V_solid_test - V_solid_ref) / V_solid_ref if V_solid_ref else float("nan")
+
+    pct_env = 100.0 * (V_test - V_ref) / V_ref if V_ref else float("nan")
+    pct_hull = (
+        100.0 * (V_hull_test - V_hull_ref) / V_hull_ref
+        if (V_hull_ref and np.isfinite(V_hull_ref) and np.isfinite(V_hull_test)) else float("nan")
+    )
+    pct_ell = 100.0 * (Ve_test - Ve_ref) / Ve_ref if Ve_ref else float("nan")
+    pct_shell = 100.0 * shell_dv / V_ref if V_ref else float("nan")
+
+    return {
+        "env_vol_err_pct": round(pct_env, 2),
+        "hull_vol_err_pct": round(pct_hull, 2),
+        "ell_vol_err_pct": round(pct_ell, 2),
+        "dft_shell_vol_err_pct": round(pct_shell, 2),
+        "env_dice": round(2 * inter / (V_ref + V_test), 4) if (V_ref + V_test) else float("nan"),
+        "env_iou": round(inter / union, 4) if union else float("nan"),
+        "vol_dft_pct": round(vol_dft_pct, 2),
+        "V_ref_mm3": round(V_solid_ref, 2),
+        "V_test_mm3": round(V_solid_test, 2),
+        "registration_fitness": None,
+        "registration_rmse": None,
+    }
+
+
+# ── plotting helpers ───────────────────────────────
+def _decimated_triangles(mesh: o3d.geometry.TriangleMesh, max_tris: int = PLOT_MAX_TRIS) -> np.ndarray:
+    m = mesh
+    if len(m.triangles) > max_tris:
+        m = m.simplify_quadric_decimation(target_number_of_triangles=max_tris)
+        m.remove_unreferenced_vertices()
+    verts = np.asarray(m.vertices)
+    tris = np.asarray(m.triangles)
+    return verts[tris]
+
+def _bounds(*tri_arrays: np.ndarray) -> Tuple[np.ndarray, float]:
+    all_pts = np.concatenate([t.reshape(-1, 3) for t in tri_arrays], axis=0)
+    center = (all_pts.max(0) + all_pts.min(0)) / 2.0
+    half_range = float((all_pts.max(0) - all_pts.min(0)).max()) / 2.0 * 1.05
+    return center, half_range
+
+def _set_panel_bounds(ax, center: np.ndarray, half_range: float) -> None:
+    ax.set_xlim(center[0] - half_range, center[0] + half_range)
+    ax.set_ylim(center[1] - half_range, center[1] + half_range)
+    ax.set_zlim(center[2] - half_range, center[2] + half_range)
+    ax.set_box_aspect((1, 1, 1))
+    ax.set_axis_off()
+
+def render_single_mesh_panel(fig, gs_cell, tris: np.ndarray, color: str, title: str,
+                             elev: float, azim: float, center: np.ndarray, half_range: float):
+    ax = fig.add_subplot(gs_cell, projection="3d")
+    ax.add_collection3d(Poly3DCollection(
+        tris, facecolor=color, edgecolor=EDGE_COLOR, linewidths=EDGE_LINEWIDTH, alpha=FACE_ALPHA,
+    ))
+    ax.view_init(elev=elev, azim=azim)
+    ax.set_title(title, fontsize=PANEL_TITLE_FONTSIZE, fontweight="bold")
+    _set_panel_bounds(ax, center, half_range)
+
+def build_composite_figure(ref: o3d.geometry.TriangleMesh, test_aligned: o3d.geometry.TriangleMesh,
+                           metrics: dict, gt_name: str, test_name: str, out_path: Path,
+                           cam_elev: float, cam_azim: float, view_name: str, img_path: Path) -> None:
+    ref_tris = _decimated_triangles(ref)
+    test_tris = _decimated_triangles(test_aligned)
+    center, half_range = _bounds(ref_tris, test_tris)
+
+    # Changed from 5 columns to 4 columns
+    n_cols = 4
+    fig = plt.figure(figsize=(20 / 4 * n_cols, 5.2))
+    outer_gs = fig.add_gridspec(1, n_cols, width_ratios=[1] * n_cols, wspace=0.05)
+
+    # 1. 2D Reference Image
+    ax_img = fig.add_subplot(outer_gs[0, 0])
+    if img_path.exists():
+        img = mpimg.imread(str(img_path))
+        if img.ndim == 2:
+            ax_img.imshow(img, cmap='gray')
+        else:
+            ax_img.imshow(img)
+    else:
+        ax_img.text(0.5, 0.5, f"Image not found:\n{img_path.name}", ha='center', va='center', color='red')
+    ax_img.set_title("Reference Photo", fontsize=PANEL_TITLE_FONTSIZE, fontweight="bold")
+    ax_img.axis('off')
+
+    # 2. Isolated Ground Truth 
+    render_single_mesh_panel(fig, outer_gs[0, 1], ref_tris, GT_COLOR, "Ground truth",
+                             cam_elev, cam_azim, center, half_range)
+    
+    # 3. Isolated Reconstruction 
+    render_single_mesh_panel(fig, outer_gs[0, 2], test_tris, TEST_COLOR, "Reconstruction",
+                             cam_elev, cam_azim, center, half_range)
+    
+    # 4. Camera Reference Overlay
+    ax_cam = fig.add_subplot(outer_gs[0, 3], projection="3d")
+    ax_cam.add_collection3d(Poly3DCollection(ref_tris, facecolor=GT_COLOR, edgecolor=EDGE_COLOR, linewidths=EDGE_LINEWIDTH, alpha=FACE_ALPHA))
+    ax_cam.add_collection3d(Poly3DCollection(test_tris, facecolor=TEST_COLOR, edgecolor=EDGE_COLOR, linewidths=EDGE_LINEWIDTH, alpha=FACE_ALPHA))
+    ax_cam.view_init(elev=cam_elev, azim=cam_azim)
+    ax_cam.set_title("Camera Ref. View", fontsize=PANEL_TITLE_FONTSIZE, fontweight="bold")
+    _set_panel_bounds(ax_cam, center, half_range)
+
+    # Legend
+    legend_handles = [
+        Patch(facecolor=GT_COLOR, edgecolor=EDGE_COLOR, linewidth=0.5, label="Ground truth"),
+        Patch(facecolor=TEST_COLOR, edgecolor=EDGE_COLOR, linewidth=0.5, label="Reconstruction"),
+    ]
+    legend = fig.legend(handles=legend_handles, loc="upper center", ncol=2, frameon=False,
+                         fontsize=LEGEND_FONTSIZE, bbox_to_anchor=(0.5, 1.06))
+    for text in legend.get_texts():
+        text.set_fontweight("bold")
+
+    # Titles and Metrics
+    metrics_line = (
+        f"IoU={metrics['env_iou']:.4f}   Dice={metrics['env_dice']:.4f}   "
+        f"env err={metrics['env_vol_err_pct']:+.2f}%   hull err={metrics['hull_vol_err_pct']:+.2f}%   "
+        f"ellipsoid err={metrics['ell_vol_err_pct']:+.2f}%   shell err={metrics['dft_shell_vol_err_pct']:+.2f}%   "
+        f"|dV| err={metrics['vol_dft_pct']:.2f}%"
+    )
+    fig.suptitle(
+        f"STL-to-STL alignment -- {gt_name}  vs.  {test_name}\n{metrics_line}",
+        y=1.14, fontsize=SUPTITLE_FONTSIZE, fontweight="bold",
+    )
+    
+    fig.text(0.5, -0.05, f"{view_name}", ha="center", va="center", 
+             fontsize=14, fontweight="bold", color="#333333")
+
+    fig.savefig(out_path, dpi=200, bbox_inches="tight", pad_inches=0.3)
+    plt.close(fig)
+
+
+# ── main ────────────────────────────────────────────────────────────────────
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--ground-truth", required=True, type=Path)
+    ap.add_argument("--reconstruction", required=True, type=Path)
+    ap.add_argument("--out-dir", type=Path, default=Path("."))
+    ap.add_argument("--image-dir", type=Path, default=Path("SynthViews/depth"), help="Directory containing the reference PNG images")
+    ap.add_argument("--reg-points", type=int, default=REG_N_POINTS)
+    ap.add_argument("--shell-samples", type=int, default=N_SHELL_SAMPLES)
+    args = ap.parse_args()
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    gt_name = args.ground_truth.stem
+    test_name = args.reconstruction.stem
+    
+    # Locate reference image
+    img_filename = test_name.replace("_recon", "") + ".png"
+    img_path = args.image_dir / img_filename
+
+    print(f"Loading {args.ground_truth.name} and {args.reconstruction.name} ...")
+    ref = load_clean(args.ground_truth)
+    test_raw = load_clean(args.reconstruction)
+    print(f"  ground truth: {len(ref.vertices):,} verts, {len(ref.triangles):,} tris")
+    print(f"  reconstruction: {len(test_raw.vertices):,} verts, {len(test_raw.triangles):,} tris")
+
+    print("Registering (rigid + uniform scale) ...")
+    t0 = time.time()
+    transform, scale, fitness, rmse = register_to_reference(ref, test_raw, n_points=args.reg_points)
+    print(f"  done in {time.time() - t0:.1f}s -- scale={scale:.4f}  fitness={fitness:.4f}  rmse={rmse:.4f}")
+
+    test_aligned = o3d.geometry.TriangleMesh(test_raw)
+    test_aligned.transform(transform)
+
+    # Use the new auto-alignment silhouette matching feature
+    cam_elev, cam_azim = find_best_view(ref, img_path)
+    view_name = f"Auto-Aligned Silhouette Match (elev: {cam_elev}°, azim: {cam_azim}°)"
+
+    rv = np.asarray(ref.vertices)
+    ref_extent = rv.max(0) - rv.min(0)
+    xy_cell = float(max(ref_extent[:2].max(), 1e-6) / 200.0)
+
+    print("Computing volume-error metrics (incl. IoU) ...")
+    t0 = time.time()
+    metrics = analyze_pair(ref, test_aligned, xy_cell, args.shell_samples)
+    metrics["registration_fitness"] = round(fitness, 4)
+    metrics["registration_rmse"] = round(rmse, 6)
+    print(f"  done in {time.time() - t0:.1f}s")
+    for k, v in metrics.items():
+        print(f"    {k}: {v}")
+
+    row = {"ground_truth": args.ground_truth.name, "reconstruction": args.reconstruction.name}
+    row.update(metrics)
+    df = pd.DataFrame([row])
+    csv_path = args.out_dir / f"{test_name}_vs_{gt_name}_volume_error.csv"
+    df.to_csv(csv_path, index=False)
+    print(f"Wrote {csv_path}")
+
+    # xlsx: Dice and IoU only
+    xlsx_path = args.out_dir / f"{test_name}_vs_{gt_name}_volume_error.xlsx"
+    xlsx_df = pd.DataFrame([{"Dice": metrics["env_dice"], "IoU": metrics["env_iou"]}])
+    xlsx_df.to_excel(xlsx_path, index=False)
+    print(f"Wrote {xlsx_path}")
+
+    print("Rendering composite alignment figure ...")
+    fig_path = args.out_dir / f"{test_name}_vs_{gt_name}_alignment.png"
+    build_composite_figure(ref, test_aligned, metrics, gt_name, test_name, fig_path, cam_elev, cam_azim, view_name, img_path)
+    print(f"Wrote {fig_path}")
+
+    print("\nDone.")
+
+
+if __name__ == "__main__":
+    main()

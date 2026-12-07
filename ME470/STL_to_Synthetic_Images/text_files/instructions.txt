@@ -1,0 +1,73 @@
+#Libraries to install
+
+pip install "trimesh>=4.0" opencv-python numpy
+pip install open3d
+conda install -c conda-forge libegl libgl -y
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
+pip install -r requirements.txt
+pip install "numpy>=1.26.0"
+python -m pip install --upgrade pip
+pip install "safetensors>=0.4.5" transformers diffusers accelerate pytorch-lightning huggingface-hub ninja pybind11 trimesh
+pip install gradio rembg einops open_clip_torch scikit-image
+pip install omegaconf hydra-core pyyaml opencv-python scipy tqdm trimesh plyfile
+pip install pymeshlab xatlas libigl
+pip install pygltflib
+pip install onnxruntime-gpu
+pip uninstall -y onnxruntime-gpu onnxruntime
+pip install onnxruntime
+pip install transformers==4.46.3
+pip install --upgrade diffusers huggingface-hub
+pip install "huggingface-hub>=0.23.0,<0.26.0" "diffusers>=0.30.0"
+pip install fast-simplification
+
+conda install -c conda-forge libgl libglib -y
+conda install -c conda-forge libopengl -y
+
+#Generate Synthetic Views
+python synthetic_map_generator_4.py  --input-stl STLs/Empire_25.stl --output-dir SynthViews   --az-start 0   --az-end 180  --az-step 45 --el-start 0 --el-end 90  --el-step 30 --width 1920 --height 1080
+
+#Can then open overview of images using Overview_script
+
+
+#Run synthetic Views through custom default Hunyuan 2.1 and get results
+python batch_run_3.py -i "SynthViews/depth" -o "Synth_Hunyuan_STLs/depth" --log "depth_log1.csv" --reference_stl "STLs/Empire_100.stl" --face_ratio 2.15 --seed 12345
+python batch_run_3.py -i "SynthViews/grayscale" -o "Synth_Hunyuan_STLs/grayscale" --face_ratio 2.15
+python batch_run_3.py -i "SynthViews/normal" -o "Synth_Hunyuan_STLs/normal" --face_ratio 2.15
+
+#Can then run align and score for individual Reconstructions
+python align_and_score_7.py --ground-truth STLs/Empire_25.stl --reconstruction Synth_Hunyuan_STLs/adaptive_test/1.25_adaptive_target.stl --out-dir scores
+
+#Or in batches
+python batch_align.py --ground-truth STLs/Empire_25.stl --recon-dir Synth_Hunyuan_STLs/depth \
+  --out-dir depth_align_scores --image-dir SynthViews/depth
+
+python batch_align.py --ground-truth STLs/Empire_25.stl --recon-dir Synth_Hunyuan_STLs/grayscale \
+  --out-dir grayscale_align_scores --image-dir SynthViews/grayscale
+
+python batch_align.py --ground-truth STLs/Empire_25.stl --recon-dir Synth_Hunyuan_STLs/normal \
+  --out-dir normal_align_scores --image-dir SynthViews/normal
+
+python batch_align.py --ground-truth STLs/Empire_25.stl --recon-dir Synth_Hunyuan_STLs/depth \
+    --out-dir depth_align_scores --image-dir SynthViews/depth  --base-elev 42.0 --base-azim 170.0
+
+
+
+
+#Now Running physical images taken
+python batch_run_2.py -i "test_images/ESB_25" -o "Synth_Hunyuan_STLs/ESB_25" \
+  --reference_stl "STLs/Empire_25.stl" --face_ratio 2.15
+python batch_run_2.py -i "test_images/ESB_50" -o "Synth_Hunyuan_STLs/ESB_50" \
+  --reference_stl "STLs/Empire_50.stl" --face_ratio 2.15
+python batch_run_2.py -i "test_images/ESB_75" -o "Synth_Hunyuan_STLs/ESB_75" \
+  --reference_stl "STLs/Empire_75.stl" --face_ratio 2.15
+python batch_run_2.py -i "test_images/ESB_100" -o "Synth_Hunyuan_STLs/ESB_100" \
+  --reference_stl "STLs/Empire_100.stl" --face_ratio 2.15
+
+python batch_align.py --ground-truth STLs/Empire_25.stl --recon-dir Synth_Hunyuan_STLs/ESB_25 \
+  --out-dir ESB_scores --image-dir test_images/ESB_25
+python batch_align.py --ground-truth STLs/Empire_50.stl --recon-dir Synth_Hunyuan_STLs/ESB_50 \
+  --out-dir ESB_scores --image-dir test_images/ESB_50
+python batch_align.py --ground-truth STLs/Empire_75.stl --recon-dir Synth_Hunyuan_STLs/ESB_75 \
+  --out-dir ESB_scores --image-dir test_images/ESB_75
+python batch_align.py --ground-truth STLs/Empire_100.stl --recon-dir Synth_Hunyuan_STLs/ESB_100 \
+  --out-dir ESB_scores --image-dir test_images/ESB_100

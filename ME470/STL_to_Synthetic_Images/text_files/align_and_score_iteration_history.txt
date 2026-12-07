@@ -1,0 +1,62 @@
+ALIGN AND SCORE PROCESS: ITERATION HISTORY & DOCUMENTATION
+===========================================================
+
+This document outlines the evolutionary changes, architectural refinements, and methodological improvements made across all iterations of the align and score pipeline. 
+
+Note on Iteration Branching:
+- align_and_score_11 was built off iteration 8 as a stable base because intermediate iterations (9 and 10) introduced broader global search behaviors that occasionally degraded performance or fell into local minima.
+
+---
+
+### 1. align_and_score.py (Base Production Pipeline)
+- Core Functionality: Single-pair rigid + uniform scale registration framework combining PCA and RANSAC candidate rotations, symmetric fitness evaluation, and Umeyama scale polishing.
+- Metrics & Output: Computed 7 volume-error metrics (including Environment IoU and Dice coefficients) and generated a multi-view composite alignment figure featuring isolated models and a 4-view overlay (Front/Right/Back/Left).
+
+### 2. align_and_score_2.py (Robust Initialization & Visual Tuning)
+- Robust Centering: Switched point cloud centering from arithmetic mean (np.mean) to median (np.median) to improve resilience against partial-mesh outliers.
+- Expanded Search Pool: Added brute-force Euler grid search candidates (_grid_candidate_rotations) and Fast Global Registration (FGR), increasing candidate pool diversity and screening the top 6 matches.
+- Visual Adjustments: Modified mesh face colors (Deep Sky Blue vs. Bright Pink/Red) and lowered face alpha transparency (0.35) to clearly visualize overlapping intersections.
+
+### 3. align_and_score_3.py (Automated Silhouette Matching)
+- View Auto-Alignment: Introduced find_best_view(), a brute-force silhouette matching function rendering the 3D mesh across camera elevations and azimuths to maximize IoU against the 2D reference photo.
+- Layout Redesign: Condensed the composite figure layout from 5 columns to 4, replacing the multi-view rotation row with a dedicated 2D Reference Photo panel.
+
+### 4. align_and_score_4.py (Camera-Perspective 2.5D Projection)
+- Coordinate Alignment: Added align_meshes_to_camera() to physically rotate 3D meshes so the auto-aligned camera view maps onto the top-down Z-axis.
+- Metric Accuracy: Ensured heightfield and 2.5D volume/IoU metrics are computed accurately from the camera's true perspective.
+
+### 5. align_and_score_5.py (Hybrid View Optimization & Heatmaps)
+- Hybrid Auto-Alignment: Upgraded view search to a two-pass approach: coarse grid search (15° increments) followed by derivative-free continuous optimization (Nelder-Mead).
+- 2D Depth Heatmap: Added a standalone 2D orthographic depth-map deviation heatmap figure using a custom Blue-Green-Red colormap with micrometer (um) statistical metrics.
+
+### 6. align_and_score_6.py (True 3D Distance-from-Target Colormap)
+- 3D Raycasting Colormap: Replaced 2.5D heightfield heatmaps with True 3D Signed Distance Functions (DFT) computed via Open3D raycasting on visible mesh faces.
+- Search Constraint: Restricted elevation search to overhead positive angles (>= 5°) to prevent cameras from flipping underneath models resting on a surface.
+- Asymmetric Scaling: Implemented TwoSlopeNorm centered at 0 um.
+
+### 7. align_and_score_7.py (Chamfer Matching & Ground Truth Basis)
+- Chamfer Distance Transform: Upgraded view matching to Distance Transform Chamfer Matching (distance_transform_edt) using edge-gradient features.
+- Basis Shift: Re-oriented 3D colormap queries to evaluate surface deviations directly against the Ground Truth base mesh (ref_mesh) and routed outputs into a dedicated colormaps/ directory.
+
+### 8. align_and_score_8.py (Pre-Registration Dimensional Verification)
+- Scale Audit: Added a pre-registration dimensional scale verification step analyzing bounding box extents, computing absolute height differences in microns, calculating raw scale ratios, and flagging warning thresholds if reconstruction height deviates by >10%.
+- Annotation Updates: Integrated height comparison indicators into figure supertitles.
+
+### 9. align_and_score_9.py (Edge-Gradient Fusion & Manual Overrides)
+- Robust Feature Extraction: Integrated rembg background isolation alongside OpenCV Canny edge detection and Sobel gradient magnitude mapping.
+- Command-Line Overrides: Added optional --elev and --azim command-line arguments for manual camera angle specification.
+
+### 10. align_and_score_10.py (Seeded Local Optimization & Verification Overlays)
+- Seeded Optimization: Transitioned from broad global search to Seeded Local Optimization around configurable base angles (--base-elev default 40.0°, --base-azim default 105.0°).
+- Verification Overlay Panel: Enhanced the standalone colormap figure layout into a 3-panel display incorporating a transparent 3D ground-truth render overlaid on top of the reference photo.
+
+### 11. align_and_score_11.py (Branching Foundation & Refined Multi-Metric Integration)
+- Branching Origin: Formulated directly off the stable foundation of iteration 8 to eliminate search instability while incorporating streamlined multi-metric logging.
+- Refined Pipeline: Streamlined execution parameters for batch processing efficiency while maintaining robust multi-candidate ICP and Umeyama scale polishing.
+
+### 12. align_and_score_12.py (Production-Ready Finalized Pipeline)
+- Final Enhancements: Standardized all logging outputs, finalized automated camera view heuristics for clean batch generation, and incorporated strict error handling for non-watertight meshes during enclosed volume estimation.
+- Production Deployment: Serves as the definitive, production-ready script for automated hand reconstruction error analysis and figure rendering.
+
+### 13. 
+- Quality of Life: Labels and Sizing of images. Just making it look more appealing.

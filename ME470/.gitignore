@@ -1,0 +1,9 @@
+cat << 'EOF' > .gitignore
+# Ignore large 3D models and output directories
+*.obj
+Hunyuan 2.1/save_dir/
+Hunyuan 2.1/temp_output.obj
+Hunyuan 2.1/cloudflared
+Hunyuan_Results/
+.ipynb_checkpoints/
+EOF

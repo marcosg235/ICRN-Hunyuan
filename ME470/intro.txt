@@ -1,0 +1,7 @@
+#Enter volco directory
+cd volco
+
+#Create and Register virtual environment
+
+python -m venv myenv
+myenv\Scripts\activate

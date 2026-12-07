@@ -1,0 +1,36 @@
+SYNTHETIC_MAP_GENERATOR_2
+Trying to find bottom of stl file by ___gemini generated___
+Use the mesh's vertex geometry (e.g., analyzing face normals pointing downward or locating the flattest low-lying region/minimum Z bounding plane) to automatically align the STL so its physical flat base points in a consistent coordinate direction (such as aligning the base normal with the negative Z-axis).
+
+SYNTHETIC MAP GENERATOR - COMMAND LINE PARAMETERS
+
+--input-stl 
+Process only a single specified STL file, overriding and ignoring --input-dir.
+--input-dir 
+Path to the folder containing your STL files for batch processing (defaults to your Mano_STLs/unzipped/stls directory).
+--output-dir 
+Root destination folder where the rendered output passes (normal, depth, grayscale) will be saved.
+--model-start 
+The lowest numbered model_.stl to include in the batch (inclusive).
+--model-end 
+The highest numbered model_.stl to include in the batch (inclusive).
+--width 
+Image pixel width for the rendered output passes (default: 1024).
+--height 
+Image pixel height for the rendered output passes (default: 1024).
+--az-start 
+Starting azimuth angle in degrees (default: 0.0).
+--az-end 
+Ending azimuth angle in degrees, inclusive (default: 355.0).
+--az-step 
+Azimuth step interval in degrees (default: 15.0).
+--el-start 
+Starting elevation angle in degrees (default: 0.0, set to avoid capturing the flat bottom base underneath the object).
+--el-end 
+Ending elevation angle in degrees, inclusive (default: 90.0).
+--el-step 
+Elevation step interval in degrees (default: 15.0).
+--workers 
+Number of parallel CPU worker processes to utilize during rendering (defaults to all available CPU cores).
+--skip-if-complete
+Flag to skip models that already have a complete set of view images across all passes, enabling safe task resumption or work-balancing across servers.

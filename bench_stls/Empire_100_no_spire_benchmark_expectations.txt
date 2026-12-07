@@ -1,0 +1,54 @@
+================================================================================
+METROLOGY BENCHMARK EXPECTATION GUIDE
+Base STL Reference: gt_stls/Empire_100_no_spire.stl
+Dimensions (Extents): X=61.96 mm | Y=61.96 mm | Z=215.00 mm
+================================================================================
+
+1. Empire_100_no_spire_x_expand_10mm.stl
+   * Defect: X dimension increased by +10 mm on both sides (+20 mm width).
+   * Expected Surface DFT: Strongly positive (+Surface DFT).
+   * Expected Visualization: Left and right perimeter vertical columns glow deep red.
+   * Outlier Masking: Outer edges exceed the +3.0 mm cutoff, activating the magenta
+     'Extreme Deviation (>3mm)' label along the lateral silhouettes.
+
+2. Empire_100_no_spire_x_shrink_10mm.stl
+   * Defect: X dimension reduced by -10 mm on both sides (-20 mm width).
+   * Expected Surface DFT: Strongly negative (-Surface DFT).
+   * Expected Visualization: Deep cyan/blue along the left and right outer boundaries.
+   * Volumetric IoU: Drops significantly due to lateral void space.
+
+3. Empire_100_no_spire_y_expand_10mm.stl
+   * Defect: Depth (Y) dimension increased by +10 mm on both front and back faces.
+   * Expected Surface DFT: Positive shift (+Surface DFT) across the front facade.
+   * Expected Visualization: The entire front facade shifts outward toward the camera.
+
+4. Empire_100_no_spire_y_shrink_10mm.stl
+   * Defect: Depth (Y) dimension reduced by -10 mm on both front and back faces.
+   * Expected Surface DFT: Negative shift (-Surface DFT) across the front facade.
+   * Expected Visualization: The facade registers inward (cyan/blue).
+
+5. Empire_100_no_spire_sliced_top_15mm.stl
+   * Defect: Top 15 mm of the model sliced cleanly with a flat planar cap.
+   * Expected Visualization:
+     - Pane 3 (Overlay): Blue ground truth CAD extends 15 mm past the red reconstruction.
+     - Pane 4 (Deviation Map): The missing 15 mm top spire isolates into dark slate
+       'Missing Surface (>8mm)' points, while the body below remains 0 um (green).
+   * Volumetric IoU: Reflects the missing volume of the upper 15 mm section.
+
+6. Empire_100_no_spire_missing_visible_chunk.stl
+   * Defect: Rectangular block cut directly out of the front facade facing the camera.
+   * Expected Visualization:
+     - The central midsection window turns dark slate 'Missing Surface (>8mm)'.
+     - Unaffected outer and bottom walls remain pristine green (~0 um).
+
+7. Empire_100_no_spire_099_shrink.stl
+   * Defect: 1% uniform scale reduction across all axes.
+   * Expected Surface DFT: -50 um to -100 um uniform negative drift.
+   * Expected MAE: ~150 um to 250 um.
+   * Volumetric IoU: High (~0.98 to 0.99) since shape geometry is conserved.
+
+8. Empire_100_no_spire_gaussian_noise_05mm.stl
+   * Defect: Zero-mean normal distribution jitter along vertex normals (sigma = 0.5 mm).
+   * Expected Surface DFT: ~0 um (deviations cancel out in the arithmetic mean).
+   * Expected MAE: ~200 um to 300 um.
+   * Expected Visualization: High-frequency alternating red/blue noise across the mesh.

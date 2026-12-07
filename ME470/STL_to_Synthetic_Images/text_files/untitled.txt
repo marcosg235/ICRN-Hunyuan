@@ -1,0 +1,42 @@
+python align_and_score_12.py --ground-truth STLs/Empire_25.stl --reconstruction Synth_Hunyuan_STLs/ESB_25/ESB_25_ISO_recon.stl \
+--out-dir ./ESB_scores  --image-dir test_images/ESB_25  --base-elev 45 --base-azim 155
+python align_and_score_12.py --ground-truth STLs/Empire_25.stl --reconstruction Synth_Hunyuan_STLs/ESB_25/ESB_25_HO_recon.stl \
+--out-dir ./ESB_scores  --image-dir test_images/ESB_25  --base-elev 40 --base-azim 134
+
+python align_and_score_12.py --ground-truth STLs/Empire_50.stl --reconstruction Synth_Hunyuan_STLs/ESB_50/ESB_50_ISO_recon.stl \
+--out-dir ./ESB_scores  --image-dir test_images/ESB_50  --base-elev 45 --base-azim 155
+python align_and_score_12.py --ground-truth STLs/Empire_50.stl --reconstruction Synth_Hunyuan_STLs/ESB_50/ESB_50_HO_recon.stl \
+--out-dir ./ESB_scores  --image-dir test_images/ESB_50  --base-elev 25 --base-azim 134
+
+python align_and_score_12.py --ground-truth STLs/Empire_75.stl --reconstruction Synth_Hunyuan_STLs/ESB_75/ESB_75_ISO_recon.stl \
+--out-dir ./ESB_scores  --image-dir test_images/ESB_75  --base-elev 45 --base-azim 155
+python align_and_score_12.py --ground-truth STLs/Empire_75.stl --reconstruction Synth_Hunyuan_STLs/ESB_75/ESB_75_HO_recon.stl \
+--out-dir ./ESB_scores  --image-dir test_images/ESB_75  --base-elev 20 --base-azim 134
+
+python align_and_score_12.py --ground-truth STLs/Empire_100.stl --reconstruction Synth_Hunyuan_STLs/ESB_100/ESB_100_ISO_recon.stl \
+--out-dir ./ESB_scores  --image-dir test_images/ESB_100  --base-elev 45 --base-azim 155
+python align_and_score_12.py --ground-truth STLs/Empire_100.stl --reconstruction Synth_Hunyuan_STLs/ESB_100/ESB_100_HO_recon.stl \
+--out-dir ./ESB_scores  --image-dir test_images/ESB_100  --base-elev 15 --base-azim 134
+
+
+
+###SANITY CHECK###
+python align_and_score_13.py --ground-truth STLs/Empire_25.stl --reconstruction STLs_dupe/ESB_25_ISO.stl \
+--out-dir ./sanity_check  --image-dir test_images/ESB_25  --base-elev 45 --base-azim 155
+python align_and_score_12.py --ground-truth STLs/Empire_25.stl --reconstruction STLs_dupe/ESB_25_HO.stl \
+--out-dir ./sanity_check  --image-dir test_images/ESB_25  --base-elev 40 --base-azim 134
+
+python align_and_score_12.py --ground-truth STLs/Empire_50.stl --reconstruction STLs_dupe/ESB_50_ISO.stl \
+--out-dir ./sanity_check  --image-dir test_images/ESB_50  --base-elev 45 --base-azim 155
+python align_and_score_12.py --ground-truth STLs/Empire_50.stl --reconstruction STLs_dupe/ESB_50_HO.stl \
+--out-dir ./sanity_check  --image-dir test_images/ESB_50  --base-elev 25 --base-azim 134
+
+python align_and_score_12.py --ground-truth STLs/Empire_75.stl --reconstruction STLs_dupe/ESB_75_ISO.stl \
+--out-dir ./sanity_check  --image-dir test_images/ESB_75  --base-elev 45 --base-azim 155
+python align_and_score_12.py --ground-truth STLs/Empire_75.stl --reconstruction STLs_dupe/ESB_75_HO.stl \
+--out-dir ./sanity_check  --image-dir test_images/ESB_75  --base-elev 20 --base-azim 134
+
+python align_and_score_12.py --ground-truth STLs/Empire_100.stl --reconstruction STLs_dupe/ESB_100_ISO.stl \
+--out-dir ./sanity_check  --image-dir test_images/ESB_100  --base-elev 45 --base-azim 155
+python align_and_score_12.py --ground-truth STLs/Empire_100.stl --reconstruction STLs_dupe/ESB_100_HO.stl \
+--out-dir ./sanity_check  --image-dir test_images/ESB_100  --base-elev 15 --base-azim 134

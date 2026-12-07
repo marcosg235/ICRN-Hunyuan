@@ -1,0 +1,50 @@
+pip install open3d
+
+mkdir -p ~/.apt/lists/partial ~/.apt/cache ~/.local/lib_egl
+cd ~/.local/lib_egl
+
+apt-get update \
+  -o Dir::State::Lists="$HOME/.apt/lists" \
+  -o Dir::Cache="$HOME/.apt/cache" \
+  -o Debug::NoLocking=1
+
+apt-get download \
+  -o Dir::State::Lists="$HOME/.apt/lists" \
+  -o Dir::Cache="$HOME/.apt/cache" \
+  libglvnd0 libgbm1 libegl1 libegl-mesa0
+
+for f in *.deb; do dpkg-deb -x "$f" .; done
+export LD_LIBRARY_PATH=$HOME/.local/lib_egl/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
+
+mkdir -p ~/.apt/lists/partial ~/.apt/cache ~/.local/lib_egl
+cd ~/.local/lib_egl
+
+# Update local package indices without root
+apt-get update \
+  -o Dir::State::Lists="$HOME/.apt/lists" \
+  -o Dir::Cache="$HOME/.apt/cache" \
+  -o Debug::NoLocking=1
+
+# Download OpenGL shared libraries
+apt-get download \
+  -o Dir::State::Lists="$HOME/.apt/lists" \
+  -o Dir::Cache="$HOME/.apt/cache" \
+  libopengl0 libgl1 libglx0 libglvnd0
+
+# Unpack downloaded deb archives
+for f in *.deb; do dpkg-deb -x "$f" .; done
+
+export LD_LIBRARY_PATH=$HOME/.local/lib_egl/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
+
+python -m pip install --user imageio-ffmpeg
+
+cd ~/ME470/Scoring
+
+python voxel_error_map.py --parent Empire_25.stl --reconstruction Recons/HO_1.8.stl --recon-up y
+
+
+### How `--recon-up y` Fixes It
+
+1. **Locks Vertical Alignment:** It re-orients the reconstruction so its Y-axis aligns upright with the parent STL's Z-axis[cite: 1].
+2. **Constrains ICP Search:** It disables arbitrary 3D tilting and restricts the registration search strictly to **yaw (Z-rotation)**, **translation**, and **scale**[cite: 1].
+3. **Rejects Tilted Candidates:** During optimization, candidate alignments that tip the part more than $10^\circ$ off-vertical are automatically rejected[cite: 1].

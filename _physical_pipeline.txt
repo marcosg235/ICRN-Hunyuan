@@ -1,0 +1,71 @@
+### Setup ###
+#Important to remove previous run files to avoid accidental mismatch
+#Check brio_calib for existing dummy extrinsics
+#Check _synth_views and _isolated images for leftover view
+#Check _recon_stls and _aligned_stls for leftover stl files
+#_aligned_results should get cleared out during process
+#Check _aligned for leftover results
+#Can run
+
+python scripts/reset_folders.py
+
+#still need to check/delete dummy extrinsics
+
+------------------------------------------------------------------------
+### Activate Virtual Environment ###
+
+source home/bin/activate
+conda install -c conda-forge libgl libglib -y
+conda install -c conda-forge libopengl -y
+export LD_LIBRARY_PATH="$HOME/local-libs/extracted/usr/lib/x86_64-linux-gnu:$HOME/local-libs/extracted/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
+
+------------------------------------------------------------------------
+### Calibrate Extrinsics ###
+
+python scripts/calibrate_extrinsics_2.py \
+  --img brio_images/calib_150.jpg \
+  --board_w 14 --board_h 11 --square_size 15 \
+  --calib_z_drop 150 \
+  --show
+
+------------------------------------------------------------------------
+### Crop and Isolate Images ###
+
+python scripts/isolate_hsv_modified.py _print_images \
+  --bg white -o _isolated_images --pad 3.0 --calib
+
+#------------------------------------------------------------------------
+### Batch Reconstruction ###
+
+python scripts/unified_batch_pipeline_modified.py
+
+------------------------------------------------------------------------
+### Meshalign ###
+#Open new terminal in meshalign folder, activate meshalign environment
+#alternatively, change workspace, but will require changing enviornment back
+#may have to reistall conda libraries too
+
+source meshalign/bin/activate
+
+export LD_LIBRARY_PATH="$HOME/local-libs/extracted/usr/lib/x86_64-linux-gnu:$HOME/local-libs/extracted/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
+
+python batch_align.py --ref ../gt_stls/Empire_100_no_spire.stl \
+  --test ../_recon_stls --out-dir ../_aligned_results --clear-out
+
+------------------------------------------------------------------------
+### Camera Pose Matching ###
+#Return to terminal at home with active home environment
+#Use uncropped image and full ground truth model
+
+python scripts/batch_eval.py --gt-stl gt_stls/Empire_100_no_spire.stl \
+  --synth-views _print_images \
+  --extrinsics brio_calib/_physical_extrinsics.npz \
+  --script-path scripts/align_and_score_robust_4.py
+
+### MAY NEED TO CHANGE K-MATRIX AND DIST-COEFFS OF FILE DEPENDING ON SETUP ###
+#PROTRAIT VS LANDSCAPE
+
+#------------------------------------------------------------------------
+### Create Box Plots for MAE and DFT ###
+
+python scripts/metrics_box_plots.py

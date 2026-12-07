@@ -1,0 +1,31 @@
+10/27/26
+
+python scripts/calibrate_extrinsics_2.py \
+  --img brio_images/Calib_1.jpg \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --board_w 11 --board_h 14 --square_size 15 \
+  --calib_z_drop 0 \
+  --output brio_calib/test_extrinsics.npz \
+  --show
+
+python scripts/measure_cube.py \
+  --img brio_images/Cube_3.jpg \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --extrinsics brio_calib/test_extrinsics.npz \
+  --show_grid --grid_step 50
+
+python scripts/measure_cube.py \
+  --img brio_images/Cube_3.jpg \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --extrinsics brio_calib/test_extrinsics.npz \
+  --bbox 450 450 620 600
+
+python scripts/measure_cube.py \
+  --img brio_images/Cube_3.jpg \
+  --k_matrix brio_calib/camera_matrix_portrait.npy \
+  --dist_coeff brio_calib/dist_coeffs_portrait.npy \
+  --extrinsics brio_calib/test_extrinsics.npz \
+  --estimated_height 12.6

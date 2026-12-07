@@ -1,0 +1,9 @@
+pre-commit
+pytest
+black>=24.4.2
+numpy
+trimesh==3.21.7
+scipy
+nbformat>=4.2.0
+plotly>=5.13.0
+scikit-image

@@ -1,0 +1,17 @@
+git status
+git pull
+
+
+git status
+conda install -c conda-forge git-lfs -y
+git lfs install
+git add .
+git commit -m "ICRN Edits"
+git push
+
+
+#Check GPU usage
+nvidia-smi
+
+#Or in loop
+nvidia-smi -l 1

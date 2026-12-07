@@ -1,0 +1,96 @@
+#Libraries to install#
+
+pip install "trimesh>=4.0" opencv-python numpy
+pip install open3d
+conda install -c conda-forge libegl libgl -y
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
+pip install -r requirements.txt
+pip install "numpy>=1.26.0"
+python -m pip install --upgrade pip
+pip install "safetensors>=0.4.5" transformers diffusers accelerate pytorch-lightning huggingface-hub ninja pybind11 trimesh
+pip install gradio rembg einops open_clip_torch scikit-image
+pip install omegaconf hydra-core pyyaml opencv-python scipy tqdm trimesh plyfile
+pip install pymeshlab xatlas libigl
+pip install pygltflib
+pip install onnxruntime-gpu
+pip uninstall -y onnxruntime-gpu onnxruntime
+pip install onnxruntime
+pip install transformers==4.46.3
+pip install --upgrade diffusers huggingface-hub
+pip install "huggingface-hub>=0.23.0,<0.26.0" "diffusers>=0.30.0"
+pip install fast-simplification
+pip install matplotlib
+
+conda install -c conda-forge libgl libglib -y
+conda install -c conda-forge libopengl -y
+
+pip install matplotlib pandas gpxpy geopy
+
+python -m venv home
+------------------------------------------------------------------------
+Start here now that venv is set
+------------------------------------------------------------------------
+### Activate Virtual Environment ###
+source home/bin/activate
+
+### Plot Possible Elevation Curves ###
+
+python scripts/plot_elevation_curves_2.py --p 0,167 50,167 0,200 50,250 \
+-z0 215.0 --markers 0 50 100 150 215 --cam-aim 30 --vfov 90 --safety-margin 10 \
+--output 'elevation_curves.png'
+
+### Generate Synthetic Views ###
+python scripts/synthetic_map_generator.py  --input-stl ME470/STL_to_Synthetic_Images/STLs/Empire_25.stl --output-dir synth_views   --az-start 0   --az-end 90  --az-step 5 --el-start 0 --el-end 45  --el-step 5 --width 1920 --height 1080
+
+### Grayscale Version ###
+python scripts/grayscale_map_generator.py  \
+--input-stl gt_stls/Empire_25.stl --output-dir test_views \
+--az-start 130   --az-end 140  --az-step 2 \
+--el-start 16 --el-end 17  --el-step 2 \
+--width 1920 --height 1080
+
+
+### batch reconstruct ###
+python scripts/unified_batch_pipeline.py -i test_views -o test_stls --log test_stls/test_unified_log.csv --reference_stl gt_stls/Empire_100_no_spire.stl --seed 1234
+
+python scripts/unified_batch_pipeline.py -i synth_views/Empire_50/normal -o synth_stls --log synth_stls/normal_unified_log.csv --reference_stl gt_stls/Empire_100_no_spire.stl --seed 12345
+
+python scripts/unified_batch_pipeline.py -i synth_views/Empire_75/grayscale -o E_75_grayscale_stls --log synth_stls/_unified_log.csv --reference_stl gt_stls/Empire_100_no_spire.stl --seed 12345
+
+
+
+
+### Isolate object from background ###
+python scripts/isolate.py print_images/5.png --bg white -o isolated_images
+
+### Single Reconstruct ### 
+python scripts/generate_3d.py -i isolated_images/isolated_15.png -o single_test.stl \
+--steps 75 --guidance_scale 9 --octree_resolution 400 --num_chunks 100000 \
+--target_faces 10000 --seed 1234 \
+--reference_stl gt_stls/Task_1_Obj_1.stl --swap_yz --save_viz
+
+
+
+### batch reconstruct ###
+50
+
+python scripts/3d-2d_pose_align.py --img print_images/50.png --output 'pose_align_layer_49.png'
+
+python scripts/plot_eleation_curves_2.py 
+
+
+
+
+
+
+
+
+
+
+
+### NEW SYNTHETIC MAP GENRERATION ###
+python scripts/physical_synth_generator.py  \
+  --input-stl "gt_stls/Empire_25.stl" --output-dir fixed_cam_views \
+  --width 3840  --height 2160  \
+  --camera-r 167.0 --camera-z 50 --camera-pitch 0 --fov 82\
+  --az-start 0.0  --az-end 180.0  --az-step 30.0 

@@ -1,0 +1,8 @@
+### Testing ###
+
+python scripts/grayscale_map_generator.py \
+  --input-stl gt_stls/Empire_25.stl \
+  --output-dir synth_views \
+  --width 1080 --height 1920 \
+  --az-start 45 --az-end 46 --az-step 45 \
+  --el-start 45 --el-end 46 --el-step 30
